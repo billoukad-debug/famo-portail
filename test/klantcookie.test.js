@@ -166,15 +166,18 @@ test("transition : jeton du corps accepté jusqu'au 31/10/2026 inclus, converti 
 
 test("cookie prioritaire : le jeton du corps ne sert que si le cookie manque ou ne vaut rien", async () => {
   await seed();
-  const a = tokenOf(await login("resto", "hoofd-login-1"));
-  const b = tokenOf(await login("anders", "ander-login-1"));
-  // Cookie de A + jeton de B dans le corps, sans identifiant annoncé : c'est A.
-  const r = await call("catalogue.js", { token: b }, { cookie: a });
-  assert.equal(r.statusCode, 200); assert.equal(r.payload.client.id, "recCLA", "le cookie prime");
-  // Cookie illisible + jeton du corps valable (transition) : le corps sert, le cookie est remplacé.
-  const r2 = await call("catalogue.js", { user: "anders", token: b }, { cookie: "k.rommel" });
-  assert.equal(r2.statusCode, 200); assert.equal(r2.payload.client.id, "recCLB");
-  assert.match(tokenOf(r2), /^k\.recCLB\./);
+  // Scénario de transition : après le 01/11/2026 le jeton du corps est ignoré, l'horloge est donc fixée avant.
+  await at("2026-10-31T21:00:00Z", async () => {
+    const a = tokenOf(await login("resto", "hoofd-login-1"));
+    const b = tokenOf(await login("anders", "ander-login-1"));
+    // Cookie de A + jeton de B dans le corps, sans identifiant annoncé : c'est A.
+    const r = await call("catalogue.js", { token: b }, { cookie: a });
+    assert.equal(r.statusCode, 200); assert.equal(r.payload.client.id, "recCLA", "le cookie prime");
+    // Cookie illisible + jeton du corps valable (transition) : le corps sert, le cookie est remplacé.
+    const r2 = await call("catalogue.js", { user: "anders", token: b }, { cookie: "k.rommel" });
+    assert.equal(r2.statusCode, 200); assert.equal(r2.payload.client.id, "recCLB");
+    assert.match(tokenOf(r2), /^k\.recCLB\./);
+  });
 });
 
 test("deux onglets, deux comptes : identifiant annoncé ≠ session du cookie → 401", async () => {
@@ -211,11 +214,13 @@ test("déconnexion : génération +1, cookie effacé (même sans session), ancie
   const none = await call("klantwachtwoord.js", { action: "logout" });
   assert.equal(none.statusCode, 200); assert.match(klantCookie(none), /Max-Age=0/);
   assert.equal((await store().get("Clients", "recCLA")).fields["Sessiegeneratie"], 1, "rien d'écrit sans session");
-  // Transition : un ancien onglet déconnecte avec le jeton du corps.
-  const fresh = tokenOf(await login("resto", "hoofd-login-1"));
-  const viaBody = await call("klantwachtwoord.js", { action: "logout", token: fresh });
-  assert.equal(viaBody.statusCode, 200); assert.equal((await store().get("Clients", "recCLA")).fields["Sessiegeneratie"], 2);
-  assert.equal((await call("orders.js", {}, { cookie: fresh })).statusCode, 401);
+  // Transition : un ancien onglet déconnecte avec le jeton du corps (horloge fixée avant le 01/11/2026).
+  await at("2026-10-31T21:00:00Z", async () => {
+    const fresh = tokenOf(await login("resto", "hoofd-login-1"));
+    const viaBody = await call("klantwachtwoord.js", { action: "logout", token: fresh });
+    assert.equal(viaBody.statusCode, 200); assert.equal((await store().get("Clients", "recCLA")).fields["Sessiegeneratie"], 2);
+    assert.equal((await call("orders.js", {}, { cookie: fresh })).statusCode, 401);
+  });
 });
 
 test("révocation : mot de passe changé ailleurs ou génération augmentée → cookie refusé", async () => {

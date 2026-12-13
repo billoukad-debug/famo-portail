@@ -57,3 +57,7 @@
 
 - Retirer le chemin « jeton dans le corps » (`bodyTokenAllowed`, `q.token` dans `authRequest`,
   `creds().token` et `forgetToken` dans `assets/ui.js`) et les tests de transition.
+- 13/12/2026 : en attendant ce retrait, les tests suivaient encore l'ancien chemin et échouaient depuis le
+  01/11 (16 tests, contrôles rouges sur toute nouvelle branche). Corrigé sans toucher au code d'exécution :
+  `klantcookie` fixe l'horloge au 31/10/2026 pour ses deux scénarios de transition ; `leverslot`,
+  `lignes-structurees`, `push` et `verpakking` envoient le jeton du client dans le cookie `famo_klant`.

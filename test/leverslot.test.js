@@ -21,9 +21,14 @@ const lev = require(path.join(ROOT, "lib", "levering.js"));
 const H = { host: "portaal.famo.test", origin: "https://portaal.famo.test", "content-type": "application/json" };
 const cookie = (role) => Object.assign({ cookie: "famo_sess=" + encodeURIComponent(auth.sign(Date.now() + 3600e3, role)) }, H);
 function mkRes() { return { statusCode: 200, payload: null, headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.statusCode = c; return this; }, json(p) { this.payload = p; return this; } }; }
+// Depuis le 01/11/2026 le client s'identifie par le cookie famo_klant (specs/013-cookie-client-httponly) :
+// un `token` passé dans le corps par ces tests part donc aussi dans l'en-tête Cookie.
+const withKlant = (headers, body) => (body && typeof body.token === "string")
+  ? Object.assign({}, headers, { cookie: [headers && headers.cookie, "famo_klant=" + encodeURIComponent(body.token)].filter(Boolean).join("; ") })
+  : headers;
 async function call(file, body, opts) {
   const res = mkRes();
-  await require(path.join(ROOT, "api", file))({ method: (opts && opts.method) || "POST", body, headers: (opts && opts.headers) || cookie("staff"), query: (opts && opts.query) || {} }, res);
+  await require(path.join(ROOT, "api", file))({ method: (opts && opts.method) || "POST", body, headers: withKlant((opts && opts.headers) || cookie("staff"), body), query: (opts && opts.query) || {} }, res);
   return res;
 }
 const rec = (id, fields) => ({ id, createdTime: new Date().toISOString(), fields });
